@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.flashBootBtn).setOnClickListener {
-            confirmWrite("刷入 Magisk-patched boot", "目标分区：/dev/block/by-name/${vm.partitionLabel("boot")}\n镜像按当前系统版本选择：\n  13.1.22.2511250.1 → boot_2511250.img（2511250 原厂 boot + Magisk 26001）\n  13.1.22.2601230.1 → boot_2601230.img（2601230 原厂 boot + Magisk 26001）\n其它版本，或系统版本属性与系统构建不一致时，拒绝刷写。\n13.1.22.2511250.1 系统较旧且与 2601230 共用 /data/adb/modules，若用该版本启动后 SystemUI/桌面崩溃，请先禁用不兼容的模块。") {
+            confirmWrite("刷入 Magisk-patched boot", "目标分区：/dev/block/by-name/${vm.partitionLabel("boot")}\n镜像按当前系统版本选择：\n  13.1.22.2511250.1 → boot_2511250.img（2511250 原厂 boot + Magisk 26001）\n  13.1.22.2601230.1 → boot_2601230.img（2601230 原厂 boot + Magisk 26001）\n  13.1.22.2605271.1 → boot_2605271.img（2605271 原厂 boot + Magisk 26001）\n其它版本，或系统版本属性与系统构建不一致时，拒绝刷写。\n13.1.22.2511250.1 系统较旧且与 2601230 共用 /data/adb/modules，若用该版本启动后 SystemUI/桌面崩溃，请先禁用不兼容的模块。") {
                 setHost()
                 vm.flashBoot()
             }
@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         findViewById<Button>(R.id.allBtn).setOnClickListener {
-            confirmWrite("一键执行全流程", "顺序执行：临时提权 → 备份 boot/recovery → 刷 Magisk boot → 刷 TWRP → 安装 Magisk.apk。\nboot 按当前系统版本选择：13.1.22.2511250.1 → boot_2511250.img，13.1.22.2601230.1 → boot_2601230.img；其它版本或版本与系统构建不一致时在写入前中止。\nrecovery_twrp.img 两槽通用。\n13.1.22.2511250.1 系统较旧且与 2601230 共用 /data/adb/modules，若用该版本启动后 SystemUI/桌面崩溃，请先禁用不兼容模块。\n请保证手机与车机供电稳定。") {
+            confirmWrite("一键执行全流程", "顺序执行：临时提权 → 备份 boot/recovery → 刷 Magisk boot → 刷 TWRP → 安装 Magisk.apk。\nboot 按当前系统版本选择：13.1.22.2511250.1 → boot_2511250.img，13.1.22.2601230.1 → boot_2601230.img，13.1.22.2605271.1（eng.build.20260806.045857）→ boot_2605271.img；其它版本或版本与系统构建不一致时在写入前中止。\nrecovery_twrp.img 两槽通用。\n13.1.22.2511250.1 系统较旧且与 2601230 共用 /data/adb/modules，若用该版本启动后 SystemUI/桌面崩溃，请先禁用不兼容模块。\n请保证手机与车机供电稳定。") {
                 setHost()
                 applyRootConfig()
                 vm.all()

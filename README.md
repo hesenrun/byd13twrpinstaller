@@ -14,7 +14,7 @@
 | 只读探测 | 读取系统版本、系统构建、指纹、Android/SDK、内核、A/B 活动槽、bootloader 锁定状态、Verified Boot、SELinux、UID 及分区设备节点，核对设备是否受支持并自动选定 boot 镜像；**不写入任何分区** |
 | ① 临时提权 | 优先复用系统已有 `su`（Magisk）；否则推送内置 `kgsl_root`，利用内核漏洞获取临时 root 并置 SELinux 为 Permissive |
 | ② 备份分区 | 只读备份当前活动槽的 `boot` 与 `recovery` 到手机本地 `filesDir/backups/`，校验字节数后落盘 |
-| ③ 刷 Magisk boot | 按**当前系统版本**严格匹配内置 `boot_2511250.img` / `boot_2601230.img`（原厂 boot + Magisk 26001），用 `dd` 写入当前活动槽 `boot_<slot>` |
+| ③ 刷 Magisk boot | 按**当前系统版本**匹配内置 `boot_2511250.img` / `boot_2601230.img` / `boot_2605271.img`（原厂 boot + Magisk 26001），用 `dd` 写入当前活动槽 `boot_<slot>` |
 | ④ 刷 TWRP | 将 `recovery_twrp.img`（两槽通用）写入当前活动槽 `recovery_<slot>` |
 | ⑤ 装 Magisk.apk | 通过 `adb pm install -r` 安装内置 Magisk.apk |
 | 一键全流程 | 探测 → 临时提权 → 备份 boot/recovery → 刷 boot → 刷 TWRP → 安装 Magisk.apk |
@@ -34,7 +34,7 @@
 
 ### 2. 内置资产（`Installer.kt`）
 
-APK 的 `assets/` 内置约 246 MB 二进制：`kgsl_root`、`boot_2511250.img`、`boot_2601230.img`、`recovery_twrp.img`、`Magisk.apk`。
+APK 的 `assets/` 内置约 310 MB 二进制：`kgsl_root`、`boot_2511250.img`、`boot_2601230.img`、`boot_2605271.img`、`recovery_twrp.img`、`Magisk.apk`。
 
 首次运行按 APK zip 条目的 `size` 与 `CRC32` 校验释放：先写 `.tmp` → `fsync` → 校验大小/CRC → 重命名；APK 更新导致条目指纹变化时对已有文件做 CRC 复核，只重新释放变化的文件，并清理旧版命名的资产，避免重复占用空间；释放前检查可用空间（至少留 16 MB 余量）。
 
@@ -43,8 +43,8 @@ APK 的 `assets/` 内置约 246 MB 二进制：`kgsl_root`、`boot_2511250.img`�
 - `readFacts()` 通过只读 `getprop` / `uname -r` / `id` / `getenforce` / `readlink -f /dev/block/by-name/...` 收集设备信息。
 - 目标判定条件：
   - 内核包含 `4.14.117-perf`；
-  - `persist.sys.version` 或 `apps.setting.product.outswver` 的值只能是 `13.1.22.2511250.1` 或 `13.1.22.2601230.1`；
-  - `ro.build.version.incremental`（或 `ro.system.build.version.incremental`）为 `eng.build.20251125.033655` 或 `eng.build.20260124.012802`，且必须与系统版本一一对应。
+  - `persist.sys.version` 或 `apps.setting.product.outswver` 的值只能是 `13.1.22.2511250.1`、`13.1.22.2601230.1` 或 `13.1.22.2605271.1`；
+  - `ro.build.version.incremental`（或 `ro.system.build.version.incremental`）为 `eng.build.20251125.033655` / `eng.build.20260124.012802` / `eng.build.20260806.045857`，且必须与系统版本一一对应。
 - `bootImageForSystem()` 用同样的映射关系决定 boot 镜像；版本不支持或版本属性与构建不一致时**在提权和写入前直接拒绝**，防止内核混刷导致卡机。
 
 ### 4. 临时 root
@@ -74,11 +74,12 @@ APK 的 `assets/` 内置约 246 MB 二进制：`kgsl_root`、`boot_2511250.img`�
 2. **系统版本严格限定**：
    - `13.1.22.2511250.1`，对应系统构建 `eng.build.20251125.033655` → `boot_2511250.img`
    - `13.1.22.2601230.1`，对应系统构建 `eng.build.20260124.012802` → `boot_2601230.img`
-   - 其它版本、未知构建，或 `persist.sys.version` / `apps.setting.product.outswver` 与 `ro.build.version.incremental` 不一致（例如正在 OTA 切换中）时，**拒绝刷 boot**。
+   - `13.1.22.2605271.1`，对应系统构建 `eng.build.20260806.045857` → `boot_2605271.img`
+   - 其它版本，或 `persist.sys.version` / `apps.setting.product.outswver` 与 `ro.build.version.incremental` 不一致（例如正在 OTA 切换中）时，**拒绝刷 boot**。
 3. **连接条件**：车机已开启网络 ADB（如 `adb tcpip 5555`），运行本 App 的手机与车机处于同一局域网，并在车机弹窗中授权 ADB（或导入已授权的 `adbkey`）。仅支持 TCP 连接，不支持 USB ADB 和 Android 11+ 无线调试配对模式；App 最低支持 Android 7.0（API 24）。
 4. **提权条件**：若系统已有 Magisk `su`，需允许 shell/root 授权；否则须无上次提权残留的 daemon/socket，有残留需先重启车机。走 KGSL 提权时写分区要求 SELinux 变为 Permissive。提权会启动约 16000 个子进程并施加约 2048 MB 内存压力，车机会明显变慢甚至短暂卡顿，请保证车机与手机供电稳定。
 5. **槽位与分区**：仅写入 `ro.boot.slot_suffix` 所指的当前活动槽的 `boot_<slot>` 与 `recovery_<slot>`，不修改其它分区；依赖 `/dev/block/by-name/` 节点。bootloader 无需解锁（通过内核漏洞 dd 写入），但 Verified Boot 状态会被记录，请自行评估影响。
-6. **存储空间**：释放内置资产约需 246 MB 可用空间（另留 ≥16 MB 余量）；备份 boot/recovery 还需在手机本地额外预留至少一个分区大小的可用空间。
+6. **存储空间**：释放内置资产约需 310 MB 可用空间（另留 ≥16 MB 余量）；备份 boot/recovery 还需在手机本地额外预留至少一个分区大小的可用空间。
 7. **使用前提**：所有按钮（提权、备份、刷写、一键全流程）均需先勾选风险确认框并二次弹窗确认。请仅在自己合法拥有、且已核对探测结果的设备上使用。
 
 > **风险提示**：刷写 `boot` / `recovery` 属于高风险操作，可能导致车机无法启动或失去保修；操作前请务必完成备份并确认设备匹配。本工具按「现状」提供，作者不承担任何使用后果。
@@ -108,7 +109,7 @@ APK 的 `assets/` 内置约 246 MB 二进制：`kgsl_root`、`boot_2511250.img`�
 | 资产 | 说明 | 上游许可 |
 | --- | --- | --- |
 | `Magisk.apk` | Magisk（v26001）安装包 | GPL-3.0 |
-| `boot_2511250.img` / `boot_2601230.img` | 对应版本的原厂 boot 打 Magisk 补丁 | 内核 GPL-2.0 / Magisk GPL-3.0 |
+| `boot_2511250.img` / `boot_2601230.img` / `boot_2605271.img` | 对应版本的原厂 boot 打 Magisk 补丁 | 内核 GPL-2.0 / Magisk GPL-3.0 |
 | `recovery_twrp.img` | TWRP Recovery | GPL-3.0（含 AOSP/BSD 等组件） |
 | `kgsl_root` | 基于 CVE-2023-33107 的 KGSL 临时提权程序 | 遵循其上游源码许可 |
 

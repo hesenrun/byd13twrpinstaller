@@ -76,7 +76,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 updateKeyFingerprint()
                 installer.prepareAssets(::log)
-                log("内置资产就绪：kgsl_root / boot_2511250.img / boot_2601230.img / recovery_twrp.img / Magisk.apk")
+                log("内置资产就绪：kgsl_root / boot_2511250.img / boot_2601230.img / boot_2605271.img / recovery_twrp.img / Magisk.apk")
             } catch (e: Exception) {
                 log("初始化失败：${e.message}")
             }
@@ -362,7 +362,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun logBootVersionInfo(f: DeviceFacts, image: java.io.File) {
         log("当前系统版本 ${f.versionDisplay()}，系统构建 ${f.buildIncremental} → boot 镜像：${image.name}")
         if (image.name == "boot_2511250.img") {
-            log("⚠️ 13.1.22.2511250.1 系统较旧，/data/adb/modules 与 2601230 共用；若用该版本启动后 SystemUI/桌面崩溃，请先禁用不兼容的模块（如 bydautoservice_nosig），或整套升级到 2601230 版本。")
+            log("⚠️ 13.1.22.2511250.1 系统较旧，/data/adb/modules 与 2601230 共用；若用该版本启动后 SystemUI/桌面崩溃，请先禁用不兼容的模块（如 bydautoservice_nosig），或整套升级到更新的受支持版本。")
         }
         if (f.versionList().size > 1) {
             log("注意：两个版本属性值不一致（${f.versionList().joinToString(" / ")}），已按系统构建 ${f.buildIncremental} 选择 ${image.name}。")

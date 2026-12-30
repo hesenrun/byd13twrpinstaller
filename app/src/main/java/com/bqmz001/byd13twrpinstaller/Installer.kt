@@ -8,6 +8,12 @@ import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
+data class BootTarget(
+    val version: String,
+    val build: String,
+    val assetName: String
+)
+
 data class DeviceFacts(
     val fingerprint: String = "",
     val android: String = "",
@@ -29,8 +35,17 @@ data class DeviceFacts(
     companion object {
         const val VERSION_2511250 = "13.1.22.2511250.1"
         const val VERSION_2601230 = "13.1.22.2601230.1"
+        const val VERSION_2605271 = "13.1.22.2605271.1"
         const val BUILD_2511250 = "eng.build.20251125.033655"
         const val BUILD_2601230 = "eng.build.20260124.012802"
+        const val BUILD_2605271 = "eng.build.20260806.045857"
+
+        /** 系统版本 + 系统构建 → boot 镜像映射。 */
+        val BOOT_TARGETS = listOf(
+            BootTarget(VERSION_2511250, BUILD_2511250, "boot_2511250.img"),
+            BootTarget(VERSION_2601230, BUILD_2601230, "boot_2601230.img"),
+            BootTarget(VERSION_2605271, BUILD_2605271, "boot_2605271.img")
+        )
     }
 
     /** 车辆设置里显示的系统版本来自 persist.sys.version / apps.setting.product.outswver。 */
@@ -39,18 +54,19 @@ data class DeviceFacts(
 
     fun versionDisplay(): String = versionList().joinToString(" / ").ifEmpty { "(未读取)" }
 
+    /** 按系统版本与系统构建匹配 boot 目标；返回 null 表示不支持或两者不一致。 */
+    fun bootTargetOrNull(): BootTarget? {
+        val versions = versionList()
+        if (versions.isEmpty()) return null
+        if (versions.any { v -> BOOT_TARGETS.none { it.version == v } }) return null
+        val build = buildIncremental.trim()
+        return BOOT_TARGETS.firstOrNull { it.build == build && it.version in versions }
+    }
+
     val isTarget: Boolean
         get() {
             if (!kernel.contains("4.14.117-perf")) return false
-            val versions = versionList()
-            if (versions.isEmpty()) return false
-            if (versions.any { it != VERSION_2511250 && it != VERSION_2601230 }) return false
-            val expected = when (buildIncremental.trim()) {
-                BUILD_2511250 -> VERSION_2511250
-                BUILD_2601230 -> VERSION_2601230
-                else -> return false
-            }
-            return expected in versions
+            return bootTargetOrNull() != null
         }
 
     val bootPartition: String get() = "boot$slot"
@@ -70,7 +86,8 @@ data class RootConfig(
 class Installer(private val context: Context) {
     companion object {
         private val ASSET_NAMES = listOf(
-            "kgsl_root", "boot_2511250.img", "boot_2601230.img", "recovery_twrp.img", "Magisk.apk"
+            "kgsl_root", "boot_2511250.img", "boot_2601230.img", "boot_2605271.img",
+            "recovery_twrp.img", "Magisk.apk"
         )
         /** 旧版 APK 使用过的资产名，升级后清理，避免新版资产与旧版镜像同时占约 235MB。 */
         private val LEGACY_ASSET_NAMES = listOf(
@@ -108,6 +125,7 @@ class Installer(private val context: Context) {
     val kgslRoot: File get() = File(assetDir, "kgsl_root")
     val boot2511250Image: File get() = File(assetDir, "boot_2511250.img")
     val boot2601230Image: File get() = File(assetDir, "boot_2601230.img")
+    val boot2605271Image: File get() = File(assetDir, "boot_2605271.img")
     val recoveryImage: File get() = File(assetDir, "recovery_twrp.img")
     val magiskApk: File get() = File(assetDir, "Magisk.apk")
 
@@ -115,40 +133,41 @@ class Installer(private val context: Context) {
      * boot 必须按“当前系统版本”选择，而不是按槽位硬匹配：
      *  13.1.22.2511250.1 / eng.build.20251125.033655  -> boot_2511250.img
      *  13.1.22.2601230.1 / eng.build.20260124.012802  -> boot_2601230.img
+     *  13.1.22.2605271.1 / eng.build.20260806.045857  -> boot_2605271.img
      * 版本或系统构建不在支持范围、两者不匹配时一律拒绝，避免内核混刷。
      */
     fun bootImageForSystem(f: DeviceFacts): File {
         val versions = f.versionList()
+        val allVersions = DeviceFacts.BOOT_TARGETS.map { it.version }
         if (versions.isEmpty()) {
             throw IllegalStateException(
                 "无法读取当前系统版本（persist.sys.version / apps.setting.product.outswver 都为空）。" +
-                    "只支持系统版本 ${DeviceFacts.VERSION_2511250} 和 ${DeviceFacts.VERSION_2601230}，已拒绝刷 boot。"
+                    "只支持系统版本 ${allVersions.joinToString("、")}，已拒绝刷 boot。"
             )
         }
-        val unsupported = versions.filter { it != DeviceFacts.VERSION_2511250 && it != DeviceFacts.VERSION_2601230 }
+        val unsupported = versions.filter { it !in allVersions }
         if (unsupported.isNotEmpty()) {
             throw IllegalStateException(
                 "当前系统版本 ${versions.joinToString(" / ")} 不在支持范围。" +
-                    "只支持 ${DeviceFacts.VERSION_2511250} 或 ${DeviceFacts.VERSION_2601230}；" +
+                    "只支持 ${allVersions.joinToString(" 或 ")}；" +
                     "为避免刷错 boot 导致卡机，已拒绝刷写。"
             )
         }
-        val build = f.buildIncremental.trim()
-        val expectedVersion = when (build) {
-            DeviceFacts.BUILD_2511250 -> DeviceFacts.VERSION_2511250
-            DeviceFacts.BUILD_2601230 -> DeviceFacts.VERSION_2601230
-            else -> throw IllegalStateException(
-                "当前系统构建 ${build.ifEmpty { "(空)" }} 不在支持范围" +
-                    "（2511250: ${DeviceFacts.BUILD_2511250} / 2601230: ${DeviceFacts.BUILD_2601230}）。已拒绝刷 boot。"
-            )
-        }
-        if (expectedVersion !in versions) {
-            throw IllegalStateException(
+        val target = f.bootTargetOrNull()
+        if (target == null) {
+            val build = f.buildIncremental.trim()
+            val knownBuild = DeviceFacts.BOOT_TARGETS.firstOrNull { it.build == build }
+            val reason = if (knownBuild != null) {
                 "系统版本 ${versions.joinToString(" / ")} 与系统构建 $build 不一致" +
-                    "（该构建对应 $expectedVersion）。可能还处在版本切换/升级过程中，已拒绝刷写；请重启确认后再试。"
-            )
+                    "（该构建对应 ${knownBuild.version}）。可能还处在版本切换/升级过程中，已拒绝刷写；请重启确认后再试。"
+            } else {
+                val pairs = DeviceFacts.BOOT_TARGETS
+                    .joinToString(" / ") { "${it.version}: ${it.build}" }
+                "当前系统构建 ${build.ifEmpty { "(空)" }} 不在支持范围（$pairs）。已拒绝刷 boot。"
+            }
+            throw IllegalStateException(reason)
         }
-        return if (expectedVersion == DeviceFacts.VERSION_2511250) boot2511250Image else boot2601230Image
+        return File(assetDir, target.assetName)
     }
 
     /**
